@@ -1,0 +1,20 @@
+# 4 — Patterns retenus et patterns à éviter
+
+Les patterns sont des formes de code utiles, pas des objectifs de couverture. Cette liste ne s’applique qu’au pivot action après validation; le moteur manager existant n’a pas à adopter tous ces éléments.
+
+| Pattern | Problème ici | Où l’appliquer | Alternative plus simple écartée | Risque de sur-ingénierie |
+|---|---|---|---|---|
+| **Command** | Un toucher, l’IA et un futur joueur distant doivent signifier la même action. | `PlayerCommand` / `CommandFrame` d’entrée du noyau; le contrôleur transforme intent en commande validée. | Appeler directement `player.shoot()` depuis le bouton React. | Faible si 4–6 commandes; ne pas créer une classe par combinaison de boutons. |
+| **State** | Les règles de coup d’envoi, jeu, arrêt, but, mi-temps et fin ne doivent pas s’entremêler. | Enum de phase + transitions validées dans `MatchStateMachine`. | Quelques booléens indépendants (`paused`, `goal`, `finished`) qui autorisent des combinaisons impossibles. | Garder les phases du match; ne pas faire une hiérarchie de classes par événement. |
+| **Fixed game loop** | Le framerate écran varie; la physique doit recevoir des pas constants. | `FixedStepRunner` autour de `simulationStep`. | Avancer la balle d’une distance par frame rend les appareils rapides plus rapides. | Un seul runner central; pas de loop par entité. |
+| **Strategy** | L’IA peut choisir mouvement/attaque/défense et difficulté sans changer les règles du joueur. | `AIController` sélectionne une politique puis émet les mêmes commandes. | Conditions `if difficulty` répétées dans la physique. | 2–3 stratégies au départ, pas un framework d’arbres d’IA. |
+| **Observer / événements** | HUD, sons/haptique et replay doivent réagir aux buts/arrêts sans prendre des décisions métier. | `StepResult.events` ou journal de match typé, consommé après le tick. | Muter directement l’UI dans une règle. | Éviter un bus global asynchrone; une liste d’événements produite par tick est plus simple. |
+| **Composition / données d’entités** | Joueurs et ballon partagent position/vitesse mais ont des règles différentes. | Records de données et fonctions ciblées par type; petits composants si le volume le justifie. | Une classe de base géante avec des propriétés optionnelles. | **ECS complet déconseillé** pour 6 acteurs et un ballon; les tableaux/records suffisent. |
+| **Object Pool** | Événements et particules peuvent créer de la pression GC pendant un match. | Particules du renderer uniquement si profilage montre des pics GC. | Allouer simplement; limiter la durée/quantité d’effets. | **Ne pas mettre les états gameplay dans un pool** avant mesure; pools rendent l’ownership plus délicat. |
+| **Adapter / Repository** | Sauvegarder localement aujourd’hui sans coupler le moteur à Capacitor, puis changer de support. | Port `SaveRepository` et adaptateur web ou Capacitor hors domain. | `localStorage.setItem` depuis la simulation. | Un seul port minimal; pas de DAO générique multi-collections. |
+| **Injection de dépendances** | Seed, clock logique ou repository doit être remplaçable dans les tests. | Paramètres explicites du `GameSession` / use case. | Singleton global ou `Date.now()` à l’intérieur des règles. | **Pas de conteneur DI** pour une app solo; constructeur et paramètres suffisent. |
+| **Snapshot/replay** | Reproduire et diagnostiquer une partie, éventuellement valider un serveur plus tard. | Format versionné de commandes et hashes périodiques, hors UI. | Sauver tout l’arbre d’objets en mémoire. | Ne pas implémenter rollback réseau complet au MVP; le replay local suffit. |
+
+### Règle de décision
+
+Si un pattern demande plus de code que la règle qu’il protège, ou si aucun test, changement de contrôleur ou stockage ne l’utilise, il est probablement trop tôt. La première verticale doit rester lisible par une seule personne.
